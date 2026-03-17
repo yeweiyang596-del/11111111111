@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>骰迷 - 商店与战斗全细节版</title>
+    <style>
+        /* ============================================================
+           1. 视觉体系
+           ============================================================ */
+        * { box-sizing: border-box; outline: none; margin: 0; padding: 0; }
+        body, html { 
+            width: 100%; height: 100%; background: #000; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            font-family: "Microsoft YaHei", sans-serif;
+            user-select: none; color: #fff;
+        }
+
+        #game-container {
+            width: 142.8vh; height: 100vh; max-width: 1000px; max-height: 700px;
+            position: relative;
+            background: url('background.png') no-repeat center center / cover !important;
+            border: 5px solid #1a1a1a; box-shadow: 0 0 120px #000;
+        }
+
+        /* 屏幕震动 */
+        .shake-screen { animation: shake-ani 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake-ani {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        #start-overlay {
+            position: absolute; inset: 0; z-index: 999999;
+            background: url('start.png') no-repeat center center / cover !important;
+            display: flex; justify-content: center; align-items: center;
+        }
+        #invisible-start-trigger { 
+            width: 260px; height: 90px; cursor: pointer; margin-top: 315px; 
+            background: transparent; border: none;
+        }
+
+        /* 商店界面 */
+        #shop-overlay {
+            position: absolute; inset: 0; z-index: 5000;
+            background: rgba(0,0,0,0.85); display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        .shop-title { font-size: 40px; color: #ffd700; margin-bottom: 30px; font-weight: 900; text-shadow: 0 0 20px #ffd700; }
+        .shop-items { display: flex; gap: 30px; }
+        .shop-item { 
+            width: 180px; height: 260px; background: #1a1a1a; border: 3px solid #444; 
+            border-radius: 15px; display: flex; flex-direction: column; align-items: center; 
+            padding: 20px; cursor: pointer; transition: 0.3s;
+        }
+        .shop-item:hover { border-color: #ffd700; transform: translateY(-10px); }
+        .item-icon { width: 80px; height: 80px; background: #333; border-radius: 50%; margin-bottom: 15px; }
+        .item-price { color: #ffd700; font-weight: bold; margin-top: auto; }
+        #leave-shop-btn { 
+            margin-top: 40px; padding: 12px 40px; background: #fff; color: #000; 
+            border: none; border-radius: 25px; font-weight: bold; cursor: pointer;
+        }
+
+        /* 战斗 UI 细节 */
+        .float-text {
+            position: absolute; font-weight: 900; font-size: 38px; z-index: 10000;
+            pointer-events: none; text-shadow: 2px 2px 5px #000;
+            animation: float-anim 1.2s ease-out forwards;
+        }
+        @keyframes float-anim {
+            0% { transform: translate(-50%, 0); opacity: 0; scale: 0.5; }
+            20% { opacity: 1; scale: 1.2; }
+            100% { transform: translate(-50%, -100px); opacity: 0; scale: 1; }
+        }
+
+        #ui-header {
+            position: absolute; top: 0; left: 0; width: 100%; padding: 25px 50px;
+            display: flex; gap: 70px; font-size: 24px; font-weight: bold;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+            z-index: 1000;
+        }
+
+        #battle-view { display: flex; align-items: flex-start; height: 100%; padding: 110px 0 0 50px; gap: 40px; }
+        #deck-visual {
+            width: 160px; height: 224px; border-radius: 14px;
+            background: url('cardback.png') no-repeat center; background-size: cover;
+            border: 3.5px solid #333; box-shadow: 10px 10px 30px rgba(0,0,0,0.8);
+            flex-shrink: 0;
+        }
+
+        #enemies-list { display: flex; gap: 20px; align-items: center; flex-grow: 1; }
+        .monster-placeholder { width: 160px; height: 224px; flex-shrink: 0; }
+        .card-frame { width: 100%; height: 100%; perspective: 1200px; }
+        .card-flipper { 
+            position: relative; width: 100%; height: 100%; 
+            transform-style: preserve-3d; 
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        .card-flipper.active { transform: rotateY(180deg); }
+        .side { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; border: 3px solid #444; overflow: hidden; }
+        .side-back { background: url('cardback.png') no-repeat center; background-size: cover; z-index: 2; }
+        .side-front { transform: rotateY(180deg); background: #0c0c0c; display: flex; flex-direction: column; z-index: 1; }
+        .monster-portrait { width: 100%; height: 130px; object-fit: cover; border-bottom: 2px solid #222; }
+
+        .dice-unit {
+            width: 58px; height: 58px; background: #fff; border-radius: 12px;
+            display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+            padding: 8px; cursor: pointer; box-shadow: 4px 4px 12px rgba(0,0,0,0.6);
+        }
+        .dice-unit.red-ver { background: #d32f2f; }
+        .dice-unit.red-ver .dot { background: #fff; }
+        .dice-unit.is-picked { border: 4px solid #ffd700; transform: translateY(-12px); box-shadow: 0 0 25px rgba(255,215,0,0.5); }
+        .dot { background: #1a1a1a; border-radius: 50%; width: 9px; height: 9px; align-self: center; justify-self: center; }
+
+        .m-slot {
+            width: 40px; height: 40px; background: rgba(0,0,0,0.8); 
+            border: 2px solid #daa520; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+        }
+        .m-slot.full { background: #daa520; box-shadow: 0 0 10px #daa520; }
+
+        #player-area { 
+            position: absolute; bottom: 30px; right: 35px; 
+            width: 176px; height: 224px; border: 3.5px solid #2a2a2a; border-radius: 20px; 
+            overflow: hidden; background: #050505; box-shadow: 0 10px 40px #000;
+        }
+        .hp-indicator { position: absolute; top: 12px; left: 12px; background: #d32f2f; padding: 4px 15px; border-radius: 8px; font-weight: bold; z-index: 5; }
+        .skill-bar { 
+            height: 59px; border-top: 2px solid #ffd700; background: #111;
+            display: flex; align-items: center; justify-content: center; 
+            color: #ffd700; cursor: help; gap: 8px;
+        }
+        .skill-icon { width: 24px; height: 24px; object-fit: contain; }
+
+        #roll-btn { position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%); padding: 14px 65px; font-size: 20px; font-weight: 900; border-radius: 50px; cursor: pointer; border: none; background: #f5f5f5; color: #111; }
+        #storage-row { position: absolute; bottom: 45px; left: 50px; display: flex; gap: 15px; }
+        .storage-box { width: 62px; height: 62px; background: rgba(0,0,0,0.6); border: 2px dashed #444; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="start-overlay">
+        <button id="invisible-start-trigger" onclick="initAdventure()"></button>
+    </div>
+
+    <div id="shop-overlay">
+        <div class="shop-title">黑市商店</div>
+        <div class="shop-items" id="shop-items-container">
+            <div class="shop-item" onclick="buyItem(5)">
+                <div class="item-icon" style="background: url('item1.png') center/cover;"></div>
+                <div style="font-weight:bold;">荆棘甲</div>
+                <div style="font-size:12px; color:#888; text-align:center; margin-top:5px;">受到攻击时反弹伤害</div>
+                <div class="item-price">5 金币</div>
+            </div>
+            <div class="shop-item" onclick="buyItem(10)">
+                <div class="item-icon" style="background: url('item2.png') center/cover;"></div>
+                <div style="font-weight:bold;">黄金骰子</div>
+                <div style="font-size:12px; color:#888; text-align:center; margin-top:5px;">投掷时必定出现 6</div>
+                <div class="item-price">10 金币</div>
+            </div>
+        </div>
+        <button id="leave-shop-btn" onclick="leaveShop()">继续冒险</button>
+    </div>
+
+    <div id="ui-header">
+        <span>阶段: <span id="val-stage">1</span></span>
+        <span style="color:#ffd700">金币: <span id="val-gold">5</span></span>
+        <span style="color:#c0c0c0">银币: <span id="val-silver">0</span></span>
+    </div>
+
+    <div id="battle-view">
+        <div id="deck-visual"></div>
+        <div id="enemies-list"></div>
+    </div>
+
+    <div id="storage-row">
+        <div class="storage-box" onclick="storageCtrl(0)"></div>
+        <div class="storage-box" onclick="storageCtrl(1)"></div>
+        <div class="storage-box" onclick="storageCtrl(2)"></div>
+    </div>
+
+    <div id="active-dice-pool" style="position: absolute; bottom: 200px; left: 50%; transform: translateX(-50%); display: flex; gap: 30px;"></div>
+
+    <div id="player-area" onclick="healAction()">
+        <div class="hp-indicator" id="ui-hp-val">生命: 25</div>
+        <img src="player.png" style="width:100%; height:165px; object-fit:cover;">
+        <div class="skill-bar" title="消耗一个5点及以上的骰子，额外投掷2枚骰子" onclick="triggerChargeSkill(event)">
+            <img src="skill1.png" class="skill-icon">
+            <span style="font-weight:900; font-size:17px;">5↑ 冲锋</span>
+        </div>
+    </div>
+
+    <button id="roll-btn" onclick="onRollClick()">投掷 (2)</button>
+</div>
+
+<script>
+    const DOT_MAP = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,3,6,2,5,8] };
+    const ENEMY_DB = [
+        { name: "老鼠", dice: [3], atk: 3, diff: 1, sil: 3, pic: 'monster1.png' },
+        { name: "蜥蜴", dice: [1, 4], atk: 4, diff: 2, sil: 5, pic: 'monster2.png' },
+        { name: "蛇", dice: [2, 5, 6], atk: 5, diff: 4, sil: 10, pic: 'monster3.png' }
+    ];
+    // 阶段难度映射，阶段4被跳过用于商店
+    const STAGE_DIFFICULTY = { 1: 1, 2: 3, 3: 6, 5: 10, 6: 12 };
+
+    let gState = { stage: 1, hp: 25, maxHp: 25, gold: 5, silver: 0, pool: [], enemies: [], selectIdx: null, storage: [null, null, null] };
+
+    function initAdventure() {
+        document.getElementById('start-overlay').remove();
+        spawnEnemies();
+    }
+
+    function showFloatText(text, color) {
+        const ft = document.createElement('div');
+        ft.className = 'float-text';
+        ft.innerText = text; ft.style.color = color;
+        ft.style.left = "88%"; ft.style.bottom = "240px";
+        document.getElementById('game-container').appendChild(ft);
+        setTimeout(() => ft.remove(), 1200);
+    }
+
+    function spawnEnemies() {
+        // 如果到了阶段 4，触发商店
+        if (gState.stage === 4) {
+            enterShop();
+            return;
+        }
+
+        const area = document.getElementById('enemies-list');
+        area.innerHTML = ''; gState.enemies = [];
+        let budget = STAGE_DIFFICULTY[gState.stage] || (gState.stage * 2);
+        let current = 0, count = 0;
+
+        while(current < budget && count < 4) {
+            let possibleEnemies = ENEMY_DB.filter(e => e.diff <= (budget - current));
+            if(possibleEnemies.length === 0) break;
+            let base = possibleEnemies[Math.floor(Math.random() * possibleEnemies.length)];
+            if(current + base.diff > budget) break;
+
+            let mId = "m-" + Math.random().toString(36).substr(2, 5);
+            gState.enemies.push({ ...base, id: mId, slots: new Array(base.dice.length).fill(null) });
+            current += base.diff; count++;
+
+            const placeholder = document.createElement('div');
+            placeholder.className = 'monster-placeholder';
+            placeholder.id = `holder-${mId}`;
+            placeholder.innerHTML = `
+                <div class="card-frame">
+                    <div class="card-flipper" id="flip-${mId}">
+                        <div class="side side-back"></div>
+                        <div class="side side-front" onclick="attackEnemy('${mId}')">
+                            <div style="position:absolute;top:8px;right:10px;color:red;font-weight:900;">ATK:${base.atk}</div>
+                            <img src="${base.pic}" class="monster-portrait">
+                            <div style="display:flex;justify-content:center;gap:10px;margin-top:12px;">
+                                ${base.dice.map((v, i) => `<div class="m-slot" id="slot-${mId}-${i}">${mini(v)}</div>`).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            area.appendChild(placeholder);
+            setTimeout(() => {
+                const flipNode = document.getElementById(`flip-${mId}`);
+                if(flipNode) flipNode.classList.add('active');
+            }, 150 * count);
+        }
+        syncUI();
+    }
+
+    function mini(v) {
+        let dots = new Array(9).fill('');
+        DOT_MAP[v].forEach(p => dots[p] = '<div style="background:gold;width:4.5px;height:4.5px;border-radius:50%;"></div>');
+        return `<div style="display:grid;grid-template-columns:repeat(3,8px);gap:1.5px;">${dots.map(d => `<div>${d}</div>`).join('')}</div>`;
+    }
+
+    function enterShop() {
+        document.getElementById('shop-overlay').style.display = 'flex';
+        document.getElementById('roll-btn').style.display = 'none';
+    }
+
+    function buyItem(price) {
+        if (gState.gold >= price) {
+            gState.gold -= price;
+            showFloatText(`-${price} 金币`, "#ffd700");
+            syncUI();
+            alert("购买成功！（装备功能将在下个版本实装）");
+        } else {
+            alert("金币不足！");
+        }
+    }
+
+    function leaveShop() {
+        document.getElementById('shop-overlay').style.display = 'none';
+        document.getElementById('roll-btn').style.display = 'block';
+        gState.stage = 5; // 跳过商店阶段进入下一关
+        spawnEnemies();
+    }
+
+    function autoStoreDice() {
+        if (gState.pool.length === 0) return;
+        for (let i = 0; i < gState.storage.length; i++) {
+            if (gState.storage[i] === null && gState.pool.length > 0) {
+                gState.storage[i] = gState.pool.shift();
+            }
+        }
+        gState.pool = [];
+    }
+
+    function attackEnemy(mId) {
+        if(gState.selectIdx === null) return;
+        const pDie = gState.pool[gState.selectIdx];
+        const m = gState.enemies.find(x => x.id === mId);
+        let sIdx = m.dice.findIndex((v, i) => v === pDie.v && m.slots[i] === null);
+        
+        if(sIdx !== -1) {
+            m.slots[sIdx] = pDie;
+            document.getElementById(`slot-${mId}-${sIdx}`).classList.add('full');
+            gState.pool.splice(gState.selectIdx, 1); 
+            gState.selectIdx = null;
+
+            if(m.slots.every(s => s !== null)) {
+                gState.silver += m.sil;
+                const holder = document.getElementById(`holder-${mId}`);
+                holder.style.transition = "opacity 0.4s, transform 0.4s";
+                holder.style.opacity = "0";
+                holder.style.transform = "translateY(-30px)";
+                
+                setTimeout(() => {
+                    holder.innerHTML = ''; 
+                    gState.enemies = gState.enemies.filter(e => e.id !== mId);
+                    if(gState.enemies.length === 0) { 
+                        autoStoreDice();
+                        gState.selectIdx = null;
+                        document.getElementById('roll-btn').innerText = "投掷 (2)";
+                        gState.stage++; 
+                        spawnEnemies(); 
+                    }
+                }, 400);
+            }
+        }
+        syncUI();
+    }
+
+    function onRollClick() {
+        const btn = document.getElementById('roll-btn');
+        const container = document.getElementById('game-container');
+
+        if(btn.innerText.includes("投掷")) {
+            gState.pool = Array.from({length: 2}, () => ({ v: Math.floor(Math.random()*6)+1, isRed: Math.random() < 0.05 }));
+            btn.innerText = "结束回合";
+        } else {
+            autoStoreDice();
+            gState.selectIdx = null;
+            let dmg = gState.enemies.reduce((a, m) => a + m.atk, 0);
+            if(dmg > 0) {
+                container.classList.add('shake-screen');
+                setTimeout(() => container.classList.remove('shake-screen'), 400);
+                gState.hp -= dmg; 
+                showFloatText(`-${dmg}`, "#ff3333");
+                if(gState.hp <= 0) location.reload();
+            }
+            btn.innerText = "投掷 (2)";
+        }
+        syncUI();
+    }
+
+    function syncUI() {
+        if(gState.silver >= 10) { gState.gold += Math.floor(gState.silver/10); gState.silver %= 10; }
+        document.getElementById('val-stage').innerText = gState.stage;
+        document.getElementById('ui-hp-val').innerText = `生命: ${gState.hp}`;
+        document.getElementById('val-gold').innerText = gState.gold;
+        document.getElementById('val-silver').innerText = gState.silver;
+        const poolDom = document.getElementById('active-dice-pool');
+        poolDom.innerHTML = gState.pool.map((d, i) => `<div onclick="gState.selectIdx=(gState.selectIdx===${i}?null:${i}); syncUI();">${dieHTML(d, gState.selectIdx===i ? 'is-picked' : '')}</div>`).join('');
+        const slotsDom = document.querySelectorAll('.storage-box');
+        gState.storage.forEach((d, i) => { slotsDom[i].innerHTML = d ? dieHTML(d, "") : ''; });
+    }
+
+    function dieHTML(die, cls) {
+        let dots = new Array(9).fill('');
+        DOT_MAP[die.v].forEach(p => dots[p] = '<div class="dot"></div>');
+        return `<div class="dice-unit ${die.isRed ? 'red-ver' : ''} ${cls}">${dots.join('')}</div>`;
+    }
+
+    function storageCtrl(i) {
+        if(gState.storage[i]) { gState.pool.push(gState.storage[i]); gState.storage[i] = null; }
+        else if(gState.selectIdx !== null) { gState.storage[i] = gState.pool[gState.selectIdx]; gState.pool.splice(gState.selectIdx, 1); gState.selectIdx = null; }
+        syncUI();
+    }
+
+    function healAction() {
+        if(gState.selectIdx !== null && gState.pool[gState.selectIdx].isRed) {
+            let v = gState.pool[gState.selectIdx].v;
+            gState.hp = Math.min(gState.maxHp, gState.hp + v);
+            showFloatText(`+${v}`, "#2ecc71");
+            gState.pool.splice(gState.selectIdx, 1); gState.selectIdx = null; syncUI();
+        }
+    }
+
+    function triggerChargeSkill(e) {
+        e.stopPropagation();
+        if(gState.selectIdx !== null && gState.pool[gState.selectIdx].v >= 5) {
+            gState.pool.splice(gState.selectIdx, 1);
+            gState.pool.push(...Array.from({length: 2}, () => ({ v: Math.floor(Math.random()*6)+1, isRed: false })));
+            gState.selectIdx = null; syncUI();
+        }
+    }
+</script>
+</body>
+</html>
