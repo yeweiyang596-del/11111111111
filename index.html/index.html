@@ -108,6 +108,12 @@
             width: 58px; height: 58px; background: #fff; border-radius: 12px;
             display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
             padding: 6px; cursor: pointer; box-shadow: 4px 4px 12px rgba(0,0,0,0.6);
+            gap: 0;
+        }
+        .dice-unit > div {
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         .dice-unit.red-ver { background: #d32f2f; }
         .dice-unit.red-ver .dot { background: #fff; }
@@ -117,7 +123,6 @@
             border-radius: 50%; 
             width: 8px; 
             height: 8px; 
-            margin: auto;
         }
 
         .m-slot {
@@ -311,13 +316,17 @@
         spawnEnemies();
     }
 
-    function showFloatText(text, color, x = "88%", y = "240px") {
+    function showFloatText(text, color, x = "88%", y = "240px", useTop = false) {
         const ft = document.createElement('div');
         ft.className = 'float-text';
         ft.innerText = text;
         ft.style.color = color;
         ft.style.left = x;
-        ft.style.bottom = y;
+        if (useTop) {
+            ft.style.top = y;
+        } else {
+            ft.style.bottom = y;
+        }
         document.getElementById('game-container').appendChild(ft);
         setTimeout(() => ft.remove(), 2500);
     }
@@ -530,9 +539,10 @@
                 }
                 gState.silver += silverDrop;
 
-                // 显示银币飘字 (在上方银币UI位置)
+                // 显示银币飘字 (在上方银币UI位置 - 左上角)
                 if (silverDrop > 0) {
-                    showFloatText(`+${silverDrop}`, "#2ecc71", "72%", "75px");
+                    // 左上角银币UI位置：left约300-500px, top约25px
+                    showFloatText(`+${silverDrop}`, "#C0C0C0", "400px", "650px");
                 }
 
                 const holder = document.getElementById(`holder-${mId}`);
@@ -640,7 +650,7 @@
     }
 
     function dieHTML(die, cls) {
-        let dots = new Array(9).fill('');
+        let dots = new Array(9).fill('<div></div>');
         DOT_MAP[die.v].forEach(p => dots[p] = '<div class="dot"></div>');
         return `<div class="dice-unit ${die.isRed ? 'red-ver' : ''} ${cls}">${dots.join('')}</div>`;
     }
@@ -657,6 +667,12 @@
             gState.hp = Math.min(gState.maxHp, gState.hp + v);
             showFloatText(`+${v}`, "#2ecc71", "88%", "240px");
             gState.pool.splice(gState.selectIdx, 1); gState.selectIdx = null; syncUI();
+            console.log("回血成功: +" + v + ", 当前HP: " + gState.hp + "/" + gState.maxHp);
+        } else {
+            console.log("回血失败: selectIdx=" + gState.selectIdx);
+            if(gState.selectIdx !== null) {
+                console.log("骰子颜色: " + (gState.pool[gState.selectIdx].isRed ? "红色" : "普通"));
+            }
         }
     }
 
